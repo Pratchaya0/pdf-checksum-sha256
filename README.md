@@ -1,0 +1,1 @@
+# pdf-checksum-sha256
