@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>SHA-256 File Checksum</title>
+<link rel="icon" href="/favicon.svg"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0f1117;--surface:#181a20;--surface2:#22252e;--border:#2e3140;
+  --text:#e4e6ed;--muted:#8b8fa3;--accent:#6c63ff;--accent-hover:#857eff;
+  --success:#3ecf8e;--danger:#f44;--radius:10px;
+}
+html{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text)}
+body{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:2rem 1rem}
+h1{font-size:1.6rem;font-weight:700;margin-bottom:.25rem}
+.subtitle{color:var(--muted);font-size:.9rem;margin-bottom:2rem}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.5rem;width:100%;max-width:620px;margin-bottom:1.25rem}
+.card h2{font-size:1rem;font-weight:600;margin-bottom:1rem;display:flex;align-items:center;gap:.5rem}
+.card h2 .icon{font-size:1.1rem}
+
+/* Drop zone */
+.drop-zone{
+  border:2px dashed var(--border);border-radius:var(--radius);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:2.5rem 1rem;cursor:pointer;transition:border-color .2s,background .2s;
+  position:relative;
+}
+.drop-zone:hover,.drop-zone.drag-over{border-color:var(--accent);background:rgba(108,99,255,.06)}
+.drop-zone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
+.drop-zone .icon-big{font-size:2.4rem;margin-bottom:.5rem}
+.drop-zone p{color:var(--muted);font-size:.9rem}
+.drop-zone .filename{color:var(--text);font-weight:600;font-size:.95rem;margin-top:.4rem;word-break:break-all}
+
+/* Output */
+.output-box{
+  background:var(--surface2);border:1px solid var(--border);border-radius:8px;
+  padding:.85rem 1rem;font-family:'Cascadia Code','Fira Code',monospace;font-size:.85rem;
+  word-break:break-all;min-height:2.8rem;position:relative;color:var(--text);
+  line-height:1.5;user-select:all;
+}
+.output-box.empty{color:var(--muted);user-select:none}
+.copy-btn{
+  position:absolute;top:.5rem;right:.5rem;background:var(--accent);color:#fff;
+  border:none;border-radius:6px;padding:.3rem .65rem;font-size:.75rem;cursor:pointer;
+  opacity:0;transition:opacity .2s;
+}
+.output-wrap:hover .copy-btn{opacity:1}
+.copy-btn:hover{background:var(--accent-hover)}
+.output-wrap{position:relative}
+
+.file-info{display:flex;gap:1.5rem;margin-top:.75rem;font-size:.8rem;color:var(--muted)}
+
+/* Settings */
+.setting-group{margin-bottom:1rem}
+.setting-group:last-child{margin-bottom:0}
+.setting-group label{display:block;font-size:.8rem;color:var(--muted);margin-bottom:.4rem;font-weight:500}
+.radio-row{display:flex;flex-wrap:wrap;gap:.5rem}
+.radio-pill{position:relative}
+.radio-pill input{position:absolute;opacity:0;pointer-events:none}
+.radio-pill span{
+  display:inline-block;padding:.35rem .8rem;border-radius:6px;font-size:.8rem;
+  background:var(--surface2);border:1px solid var(--border);cursor:pointer;transition:all .15s;
+}
+.radio-pill input:checked+span{background:var(--accent);border-color:var(--accent);color:#fff}
+.radio-pill span:hover{border-color:var(--accent)}
+
+.toggle-row{display:flex;align-items:center;gap:.6rem}
+.toggle{
+  width:38px;height:20px;background:var(--border);border-radius:10px;
+  position:relative;cursor:pointer;transition:background .2s;flex-shrink:0;
+}
+.toggle.active{background:var(--accent)}
+.toggle::after{
+  content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;
+  background:#fff;border-radius:50%;transition:transform .2s;
+}
+.toggle.active::after{transform:translateX(18px)}
+.toggle-label{font-size:.85rem;cursor:pointer}
+
+.hmac-input{
+  margin-top:.65rem;display:none;
+}
+.hmac-input.visible{display:block}
+.hmac-input input{
+  width:100%;padding:.55rem .75rem;border-radius:8px;border:1px solid var(--border);
+  background:var(--surface2);color:var(--text);font-size:.85rem;
+  font-family:'Cascadia Code','Fira Code',monospace;outline:none;transition:border-color .2s;
+}
+.hmac-input input:focus{border-color:var(--accent)}
+.hmac-input input::placeholder{color:var(--muted)}
+
+/* Progress bar */
+.progress-wrap{margin-top:.75rem;display:none}
+.progress-wrap.visible{display:block}
+.progress-bar{height:4px;background:var(--surface2);border-radius:2px;overflow:hidden}
+.progress-bar .fill{height:100%;width:0;background:var(--accent);transition:width .15s}
+.progress-text{font-size:.75rem;color:var(--muted);margin-top:.3rem;text-align:right}
+
+/* Verify */
+.verify-section{margin-top:1rem}
+.verify-input{
+  width:100%;padding:.55rem .75rem;border-radius:8px;border:1px solid var(--border);
+  background:var(--surface2);color:var(--text);font-size:.82rem;
+  font-family:'Cascadia Code','Fira Code',monospace;outline:none;transition:border-color .2s;
+}
+.verify-input:focus{border-color:var(--accent)}
+.verify-input::placeholder{color:var(--muted)}
+.verify-result{font-size:.82rem;margin-top:.4rem;font-weight:600;min-height:1.2rem}
+.verify-result.match{color:var(--success)}
+.verify-result.mismatch{color:var(--danger)}
+
+footer{margin-top:auto;padding-top:2rem;color:var(--muted);font-size:.75rem}
+footer a{color:var(--accent);text-decoration:none}
+
+@media(max-width:480px){
+  body{padding:1.2rem .75rem}
+  .card{padding:1.1rem}
+  .drop-zone{padding:1.8rem .75rem}
+}
+</style>
+</head>
+<body>
+
+<h1>SHA-256 File Checksum</h1>
+<p class="subtitle">Compute SHA-256 hashes of files. Uploaded to the server for hashing.</p>
+
+<!-- Input -->
+<div class="card">
+  <h2><span class="icon">📂</span> Input</h2>
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput"/>
+    <div class="icon-big">⬆️</div>
+    <p>Drag &amp; drop a file here, or click to select</p>
+    <div class="filename" id="fileName"></div>
+  </div>
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-bar"><div class="fill" id="progressFill"></div></div>
+    <div class="progress-text" id="progressText">Uploading…</div>
+  </div>
+</div>
+
+<!-- Output -->
+<div class="card">
+  <h2><span class="icon">🔑</span> Output</h2>
+  <div class="output-wrap">
+    <div class="output-box empty" id="hashOutput">Hash will appear here…</div>
+    <button class="copy-btn" id="copyBtn" style="display:none">Copy</button>
+  </div>
+  <div class="file-info" id="fileInfo" style="display:none">
+    <span id="infoName"></span>
+    <span id="infoSize"></span>
+  </div>
+
+  <div class="verify-section">
+    <label style="font-size:.8rem;color:var(--muted);font-weight:500;display:block;margin-bottom:.4rem">Verify against expected hash</label>
+    <input class="verify-input" id="verifyInput" placeholder="Paste expected hash to compare…"/>
+    <div class="verify-result" id="verifyResult"></div>
+  </div>
+</div>
+
+<!-- Settings -->
+<div class="card">
+  <h2><span class="icon">⚙️</span> Settings</h2>
+
+  <div class="setting-group">
+    <label>Output Encoding</label>
+    <div class="radio-row">
+      <label class="radio-pill"><input type="radio" name="encoding" value="hex-lower" checked/><span>Hex (lower)</span></label>
+      <label class="radio-pill"><input type="radio" name="encoding" value="hex-upper"/><span>Hex (upper)</span></label>
+      <label class="radio-pill"><input type="radio" name="encoding" value="base64"/><span>Base64</span></label>
+    </div>
+  </div>
+
+  <div class="setting-group">
+    <div class="toggle-row">
+      <div class="toggle" id="hmacToggle"></div>
+      <span class="toggle-label" id="hmacToggleLabel">Enable HMAC-SHA256</span>
+    </div>
+    <div class="hmac-input" id="hmacInputWrap">
+      <input type="text" id="hmacKey" placeholder="Enter HMAC key…"/>
+    </div>
+  </div>
+</div>
+
+<footer>
+  Built with Rust + Actix Web &mdash; <a href="https://github.com/nicholasgasior/pdf-checksum-sha256" target="_blank">Source</a>
+</footer>
+
+<script>
+const dropZone=document.getElementById('dropZone'),
+      fileInput=document.getElementById('fileInput'),
+      fileNameEl=document.getElementById('fileName'),
+      hashOutput=document.getElementById('hashOutput'),
+      copyBtn=document.getElementById('copyBtn'),
+      fileInfo=document.getElementById('fileInfo'),
+      infoName=document.getElementById('infoName'),
+      infoSize=document.getElementById('infoSize'),
+      progressWrap=document.getElementById('progressWrap'),
+      progressFill=document.getElementById('progressFill'),
+      progressText=document.getElementById('progressText'),
+      hmacToggle=document.getElementById('hmacToggle'),
+      hmacInputWrap=document.getElementById('hmacInputWrap'),
+      hmacKey=document.getElementById('hmacKey'),
+      verifyInput=document.getElementById('verifyInput'),
+      verifyResult=document.getElementById('verifyResult');
+
+let currentHash='';
+
+function getEncoding(){
+  return document.querySelector('input[name="encoding"]:checked').value;
+}
+
+function formatSize(b){
+  if(b<1024) return b+' B';
+  if(b<1048576) return (b/1024).toFixed(1)+' KiB';
+  if(b<1073741824) return (b/1048576).toFixed(1)+' MiB';
+  return (b/1073741824).toFixed(2)+' GiB';
+}
+
+function checkVerify(){
+  const expected=verifyInput.value.trim();
+  if(!expected||!currentHash){verifyResult.textContent='';verifyResult.className='verify-result';return}
+  if(expected.toLowerCase()===currentHash.toLowerCase()){
+    verifyResult.textContent='✓ Match';verifyResult.className='verify-result match';
+  } else {
+    verifyResult.textContent='✗ Mismatch';verifyResult.className='verify-result mismatch';
+  }
+}
+
+async function uploadFile(file){
+  fileNameEl.textContent=file.name;
+  progressWrap.classList.add('visible');
+  progressFill.style.width='0%';
+  progressText.textContent='Uploading…';
+  hashOutput.textContent='Computing…';
+  hashOutput.classList.add('empty');
+  copyBtn.style.display='none';
+  fileInfo.style.display='none';
+  currentHash='';
+  checkVerify();
+
+  const encoding=getEncoding();
+  const hmac=hmacToggle.classList.contains('active')?hmacKey.value:'';
+
+  let url='/api/checksum?encoding='+encodeURIComponent(encoding);
+  if(hmac) url+='&hmac_key='+encodeURIComponent(hmac);
+
+  const formData=new FormData();
+  formData.append('file',file);
+
+  const xhr=new XMLHttpRequest();
+  xhr.open('POST',url);
+
+  xhr.upload.addEventListener('progress',e=>{
+    if(e.lengthComputable){
+      const pct=Math.round(e.loaded/e.total*100);
+      progressFill.style.width=pct+'%';
+      progressText.textContent=pct<100?'Uploading… '+pct+'%':'Processing…';
+    }
+  });
+
+  xhr.onload=()=>{
+    if(xhr.status===200){
+      const data=JSON.parse(xhr.responseText);
+      currentHash=data.hash;
+      hashOutput.textContent=data.hash;
+      hashOutput.classList.remove('empty');
+      copyBtn.style.display='';
+      infoName.textContent=data.filename;
+      infoSize.textContent=formatSize(data.size);
+      fileInfo.style.display='flex';
+      progressText.textContent='Done';
+      checkVerify();
+    } else {
+      const err=JSON.parse(xhr.responseText);
+      hashOutput.textContent='Error: '+(err.error||'Unknown error');
+      progressText.textContent='Failed';
+    }
+  };
+
+  xhr.onerror=()=>{
+    hashOutput.textContent='Network error';
+    progressText.textContent='Failed';
+  };
+
+  xhr.send(formData);
+}
+
+dropZone.addEventListener('dragover',e=>{e.preventDefault();dropZone.classList.add('drag-over')});
+dropZone.addEventListener('dragleave',()=>dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop',e=>{
+  e.preventDefault();dropZone.classList.remove('drag-over');
+  if(e.dataTransfer.files.length) uploadFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change',()=>{if(fileInput.files.length) uploadFile(fileInput.files[0])});
+
+copyBtn.addEventListener('click',()=>{
+  navigator.clipboard.writeText(currentHash).then(()=>{
+    copyBtn.textContent='Copied!';setTimeout(()=>copyBtn.textContent='Copy',1500);
+  });
+});
+
+hmacToggle.addEventListener('click',()=>{
+  hmacToggle.classList.toggle('active');
+  hmacInputWrap.classList.toggle('visible',hmacToggle.classList.contains('active'));
+});
+
+document.querySelectorAll('input[name="encoding"]').forEach(r=>{
+  r.addEventListener('change',()=>{
+    if(fileInput.files.length) uploadFile(fileInput.files[0]);
+  });
+});
+
+verifyInput.addEventListener('input',checkVerify);
+</script>
+</body>
+</html>
