@@ -1,0 +1,12 @@
+services:
+  sha256-checksum:
+    build:
+      context: .
+      dockerfile: Containerfile
+    container_name: sha256-checksum
+    ports:
+      - "8080:8080"
+    environment:
+      BIND_ADDR: "0.0.0.0:8080"
+      MAX_UPLOAD_MB: "512"
+    restart: unless-stopped
